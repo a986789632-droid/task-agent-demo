@@ -1,0 +1,1432 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>任务消消乐：生活小事 Gemini Agent</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='10' y='12' width='42' height='40' rx='10' fill='%23f9a8d4'/%3E%3Cpath d='M21 33l7 7 16-18' fill='none' stroke='%2327313d' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --ink: #27313d;
+      --muted: #64748b;
+      --paper: #f8fbff;
+      --line: rgba(39, 49, 61, 0.2);
+      --shadow: 8px 8px 20px rgba(39, 49, 61, 0.14);
+      --hard-shadow: 4px 4px 0 rgba(39, 49, 61, 0.78);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at 16px 16px, rgba(39, 49, 61, 0.055) 1px, transparent 1px),
+        linear-gradient(135deg, #f8fbff 0%, #edf6ff 48%, #f6f8fb 100%);
+      background-size: 32px 32px, 100% 100%;
+      overflow-x: hidden;
+    }
+
+    button,
+    textarea {
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    .app-shell {
+      width: min(1180px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 34px 0 44px;
+    }
+
+    .paper {
+      position: relative;
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      transform-style: preserve-3d;
+    }
+
+    .paper::before {
+      content: "";
+      position: absolute;
+      inset: 8px -10px -10px 8px;
+      z-index: -1;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(39, 49, 61, 0.12);
+      transform: rotate(-1.3deg);
+    }
+
+    .torn {
+      clip-path: polygon(0 2%, 8% 0, 18% 2%, 28% 0, 40% 3%, 53% 1%, 65% 3%, 77% 0, 90% 2%, 100% 1%, 98% 24%, 100% 38%, 98% 55%, 100% 72%, 98% 100%, 84% 98%, 71% 100%, 55% 98%, 41% 100%, 28% 98%, 13% 100%, 0 98%, 2% 76%, 0 60%, 2% 44%, 0 27%);
+    }
+
+    .tape {
+      position: absolute;
+      width: 78px;
+      height: 28px;
+      background: rgba(254, 243, 199, 0.78);
+      border: 1px solid rgba(180, 83, 9, 0.12);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+      transform: rotate(-8deg);
+      z-index: 30;
+    }
+
+    .confetti-paper {
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      border-radius: 12px 6px 13px 7px;
+      box-shadow: 3px 3px 10px rgba(0, 0, 0, 0.1);
+      pointer-events: none;
+    }
+
+    .btn-cutout {
+      border: 2px solid var(--ink);
+      box-shadow: var(--hard-shadow);
+      transform: translate(0, 0);
+      transition: transform 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
+    }
+
+    .btn-cutout:hover,
+    .btn-cutout:focus-visible {
+      box-shadow: 2px 2px 0 rgba(39, 49, 61, 0.82);
+      transform: translate(2px, 2px);
+    }
+
+    .btn-cutout:disabled {
+      cursor: not-allowed;
+      opacity: 0.58;
+      transform: none;
+    }
+
+    .btn-cutout.listening {
+      background: #fecdd3;
+      animation: listeningPulse 720ms ease-in-out infinite alternate;
+    }
+
+    .upload-preview {
+      display: grid;
+      grid-template-columns: 72px 1fr;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .upload-preview img {
+      width: 72px;
+      height: 72px;
+      object-fit: cover;
+      border: 5px solid #fff;
+      border-radius: 18px;
+      box-shadow: 4px 4px 10px rgba(0, 0, 0, 0.12);
+      transform: rotate(-2deg);
+    }
+
+    .action-strip {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .input-actions,
+    .generate-action {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .generate-action {
+      justify-content: flex-end;
+    }
+
+    .task-card {
+      transform: rotate(var(--tilt, 0deg));
+      transition: transform 180ms ease, opacity 180ms ease, filter 180ms ease;
+      will-change: transform, opacity;
+    }
+
+    .soft-card {
+      border: 1px solid rgba(39, 49, 61, 0.1);
+      background: rgba(255, 255, 255, 0.94);
+    }
+
+    .task-card:hover,
+    .task-card:focus-visible {
+      transform: rotate(var(--tilt, 0deg)) translateY(-2px) scale(1.015);
+      outline: none;
+    }
+
+    .task-card.removing {
+      animation: matchClear 420ms cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
+      pointer-events: none;
+    }
+
+    .task-card.delayed {
+      opacity: 0.62;
+      filter: saturate(0.72);
+    }
+
+    .clear-fragment {
+      position: fixed;
+      left: var(--x);
+      top: var(--y);
+      z-index: 80;
+      width: var(--size);
+      height: var(--size);
+      border: 1px solid rgba(39, 49, 61, 0.12);
+      border-radius: 6px 12px 7px 10px;
+      background: var(--color);
+      box-shadow: 3px 3px 8px rgba(0, 0, 0, 0.12);
+      pointer-events: none;
+      animation: fragmentBurst 720ms cubic-bezier(0.16, 0.84, 0.35, 1) forwards;
+    }
+
+    .clear-ring {
+      position: fixed;
+      left: var(--x);
+      top: var(--y);
+      z-index: 78;
+      width: 34px;
+      height: 34px;
+      border: 5px solid #f9a8d4;
+      border-radius: 999px;
+      box-shadow:
+        0 0 0 8px rgba(254, 240, 138, 0.55),
+        0 0 0 16px rgba(191, 219, 254, 0.35);
+      pointer-events: none;
+      animation: clearRing 520ms ease-out forwards;
+    }
+
+    .score-pop {
+      position: fixed;
+      left: var(--x);
+      top: var(--y);
+      z-index: 90;
+      border: 2px solid var(--ink);
+      border-radius: 999px;
+      background: #fef08a;
+      box-shadow: 4px 4px 0 rgba(39, 49, 61, 0.75);
+      padding: 8px 14px;
+      color: var(--ink);
+      font-size: 15px;
+      font-weight: 950;
+      pointer-events: none;
+      animation: scoreFloat 820ms ease-out forwards;
+    }
+
+    .combo-toast {
+      position: fixed;
+      left: 50%;
+      bottom: 28px;
+      z-index: 100;
+      width: min(420px, calc(100vw - 28px));
+      transform: translateX(-50%);
+      border: 2px solid var(--ink);
+      border-radius: 28px;
+      background: #fce7f3;
+      box-shadow: 6px 6px 0 rgba(39, 49, 61, 0.78);
+      padding: 16px 18px;
+      text-align: center;
+      font-weight: 950;
+      color: var(--ink);
+      animation: comboToast 1800ms ease both;
+      pointer-events: none;
+    }
+
+    .progress-pop {
+      animation: progressPop 520ms ease-out;
+    }
+
+    .board-jolt {
+      animation: boardJolt 360ms ease-out;
+    }
+
+    .agent-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      background: #f9a8d4;
+      box-shadow: 18px 0 0 #93c5fd, 36px 0 0 #86efac;
+      animation: bounceDots 880ms infinite ease-in-out;
+    }
+
+    .step-line {
+      opacity: 0.38;
+      transform: translateX(-4px);
+      transition: opacity 260ms ease, transform 260ms ease, box-shadow 260ms ease;
+    }
+
+    .step-line.active {
+      opacity: 1;
+      transform: translateX(0) translateY(-4px) rotate(-0.6deg);
+      box-shadow: 6px 6px 16px rgba(0, 0, 0, 0.13);
+    }
+
+    .step-line.done {
+      opacity: 0.86;
+    }
+
+    .step-line.awaiting-result {
+      animation: waitingPaper 980ms ease-in-out infinite alternate;
+    }
+
+    .step-line.active .step-status {
+      background: #fce7f3;
+      color: #9d174d;
+    }
+
+    .step-line.done .step-status {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .fade-in {
+      animation: fadeIn 280ms ease both;
+    }
+
+    .pulse-paper {
+      animation: pulsePaper 900ms ease-in-out infinite alternate;
+    }
+
+    .agent-hint {
+      min-height: 24px;
+      transition: opacity 220ms ease, transform 220ms ease;
+    }
+
+    @keyframes bounceDots {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes listeningPulse {
+      from {
+        box-shadow: 4px 4px 0 rgba(39, 49, 61, 0.78);
+        transform: translate(0, 0) scale(1);
+      }
+      to {
+        box-shadow: 2px 2px 0 rgba(39, 49, 61, 0.82);
+        transform: translate(2px, 2px) scale(1.03);
+      }
+    }
+
+    @keyframes matchClear {
+      0% {
+        opacity: 1;
+        transform: rotate(var(--tilt, 0deg)) scale(1);
+        filter: brightness(1);
+      }
+      28% {
+        opacity: 1;
+        transform: rotate(var(--tilt, 0deg)) scale(0.88);
+        filter: brightness(0.98) saturate(1.1);
+      }
+      58% {
+        opacity: 1;
+        transform: rotate(var(--tilt, 0deg)) scale(1.14);
+        filter: brightness(1.16) saturate(1.3);
+      }
+      100% {
+        opacity: 0;
+        transform: rotate(var(--tilt, 0deg)) scale(0.16);
+        filter: brightness(1.25) saturate(1.5);
+      }
+    }
+
+    @keyframes fragmentBurst {
+      0% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(0.7) rotate(0deg);
+      }
+      72% {
+        opacity: 1;
+      }
+      100% {
+        opacity: 0;
+        transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.1) rotate(var(--spin));
+      }
+    }
+
+    @keyframes clearRing {
+      0% {
+        opacity: 0.95;
+        transform: translate(-50%, -50%) scale(0.35);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(4.8);
+      }
+    }
+
+    @keyframes scoreFloat {
+      0% {
+        opacity: 0;
+        transform: translate(-50%, -8px) scale(0.8) rotate(-4deg);
+      }
+      18% {
+        opacity: 1;
+        transform: translate(-50%, -20px) scale(1.08) rotate(2deg);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -72px) scale(0.88) rotate(-2deg);
+      }
+    }
+
+    @keyframes comboToast {
+      0% {
+        opacity: 0;
+        transform: translate(-50%, 26px) scale(0.9) rotate(-1deg);
+      }
+      14%, 78% {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(1) rotate(0.5deg);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, 18px) scale(0.94) rotate(-1deg);
+      }
+    }
+
+    @keyframes progressPop {
+      0%, 100% {
+        filter: brightness(1);
+        transform: scale(1);
+      }
+      45% {
+        filter: brightness(1.18) saturate(1.4);
+        transform: scale(1.018);
+      }
+    }
+
+    @keyframes boardJolt {
+      0%, 100% {
+        transform: translateX(0);
+      }
+      20% {
+        transform: translateX(-4px);
+      }
+      45% {
+        transform: translateX(5px);
+      }
+      70% {
+        transform: translateX(-2px);
+      }
+    }
+
+    @keyframes pulsePaper {
+      from {
+        transform: rotate(-1deg) scale(1);
+      }
+      to {
+        transform: rotate(1deg) scale(1.015);
+      }
+    }
+
+    @keyframes waitingPaper {
+      from {
+        transform: translateX(0) translateY(-4px) rotate(-0.8deg) scale(1);
+        box-shadow: 6px 6px 16px rgba(0, 0, 0, 0.13);
+      }
+      to {
+        transform: translateX(0) translateY(-7px) rotate(0.6deg) scale(1.018);
+        box-shadow: 9px 9px 20px rgba(0, 0, 0, 0.17);
+      }
+    }
+
+    @media (max-width: 720px) {
+      .app-shell {
+        width: min(100% - 32px, 680px);
+        padding-top: 18px;
+      }
+
+      .paper::before {
+        inset: 6px 0 -7px 6px;
+      }
+
+      .tape {
+        width: 62px;
+        height: 22px;
+      }
+
+      .action-strip {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+
+      .input-actions,
+      .generate-action {
+        justify-content: flex-start;
+      }
+
+    }
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <section class="relative mb-8">
+      <div class="confetti-paper bg-pink-200 left-2 top-9 rotate-12 hidden sm:block"></div>
+      <div class="confetti-paper bg-blue-100 right-8 top-2 -rotate-12 hidden sm:block"></div>
+      <div class="confetti-paper bg-green-100 right-32 bottom-4 rotate-6 hidden md:block"></div>
+
+      <div class="paper torn relative z-20 bg-white p-6 sm:p-8 md:p-10 rotate-[-0.6deg]">
+        <span class="tape -top-3 left-10"></span>
+        <div class="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-end">
+          <div>
+            <div class="mb-4 inline-flex rotate-[-1.5deg] items-center gap-2 rounded-full bg-yellow-200 px-4 py-2 text-sm font-bold text-slate-800 shadow-[3px_3px_0_rgba(39,49,61,0.18)]">
+              Gemini Agent 真实编排版
+            </div>
+            <h1 class="max-w-3xl text-4xl font-black leading-tight text-slate-800 sm:text-5xl md:text-6xl">
+              任务消消乐：
+              <span class="inline-block rotate-1 rounded-2xl bg-pink-100 px-3 pb-1 shadow-[4px_4px_12px_rgba(0,0,0,0.10)]">生活小事 Agent</span>
+            </h1>
+            <p class="mt-5 max-w-2xl text-lg leading-relaxed text-slate-700">
+              把脑子里乱七八糟的小事倒出来，Agent 自动拆解、编排，再用剪纸棋盘一块块清掉。
+            </p>
+          </div>
+
+          <div class="relative rounded-[28px] bg-[#eaf3ff] p-5 shadow-[5px_5px_14px_rgba(39,49,61,0.13)] rotate-1">
+            <div class="absolute -right-4 -top-4 z-10 rounded-full bg-green-100 px-4 py-3 text-sm font-black text-green-900 shadow-[4px_4px_10px_rgba(0,0,0,0.10)] rotate-12">
+              连消 x3
+            </div>
+            <p class="text-sm font-bold text-slate-500">今日目标</p>
+            <div class="mt-3 h-4 overflow-hidden rounded-full border-2 border-slate-800 bg-white">
+              <div id="heroProgress" class="h-full w-0 bg-gradient-to-r from-pink-300 via-yellow-200 to-green-300 transition-all duration-300"></div>
+            </div>
+            <div class="mt-4 flex items-end justify-between gap-4">
+              <div>
+                <p id="progressLabel" class="text-3xl font-black text-slate-800">0 / 8</p>
+                <p id="feedbackText" class="mt-1 text-sm font-semibold text-slate-600">先把小事倒出来。</p>
+              </div>
+              <div class="soft-card rounded-2xl p-3 text-center shadow-[4px_4px_12px_rgba(39,49,61,0.12)]">
+                <p class="text-xs font-bold text-slate-500">脑内噪音</p>
+                <p id="noiseText" class="text-xl font-black text-pink-600">待清理</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="inboxSection" class="paper torn relative z-10 mb-8 bg-[#fff3c4] p-5 shadow-[8px_8px_20px_rgba(39,49,61,0.14)] sm:p-7 rotate-[0.4deg]">
+      <span class="tape -top-3 right-12 rotate-6"></span>
+      <div class="grid gap-5 lg:grid-cols-[1fr_280px]">
+        <div>
+          <label for="taskInput" class="mb-3 block text-xl font-black text-slate-800">小事倾倒箱</label>
+          <textarea id="taskInput" rows="7" class="min-h-[190px] w-full resize-y rounded-[24px] border-2 border-slate-800 bg-white p-5 text-lg leading-relaxed text-slate-800 shadow-[4px_4px_0_rgba(39,49,61,0.22)] outline-none transition focus:translate-x-[1px] focus:translate-y-[1px] focus:shadow-[2px_2px_0_rgba(39,49,61,0.30)]" placeholder="例如：我想买牙膏、退快递、给朋友回消息、整理照片……"></textarea>
+          <div class="action-strip mt-4">
+            <div class="input-actions">
+              <button id="sampleBtn" class="btn-cutout rounded-full bg-blue-100 px-5 py-3 font-black text-slate-800" type="button">
+                填入示例输入
+              </button>
+              <button id="voiceBtn" class="btn-cutout rounded-full bg-green-100 px-5 py-3 font-black text-slate-800" type="button">
+                语音输入
+              </button>
+              <label for="imageUpload" class="btn-cutout inline-flex cursor-pointer rounded-full bg-yellow-200 px-5 py-3 font-black text-slate-800">
+                上传图片
+              </label>
+              <input id="imageUpload" class="hidden" type="file" accept="image/*" />
+            </div>
+            <div class="generate-action">
+              <button id="generateBtn" class="btn-cutout rounded-full bg-pink-200 px-6 py-3 font-black text-slate-900" type="button">
+                生成今日任务棋盘
+              </button>
+            </div>
+          </div>
+          <div id="captureStatus" class="soft-card mt-4 hidden rounded-[24px] p-4 text-sm font-bold leading-relaxed text-slate-700 shadow-[4px_4px_12px_rgba(39,49,61,0.12)]"></div>
+        </div>
+
+        <div class="soft-card relative flex min-h-[220px] flex-col justify-between rounded-[30px] p-5 shadow-[5px_5px_14px_rgba(39,49,61,0.13)] -rotate-1">
+          <div>
+            <p class="inline-block rounded-full bg-green-100 px-4 py-2 text-sm font-black text-green-900">Agent 做什么</p>
+            <ul class="mt-4 space-y-3 text-sm font-semibold leading-relaxed text-slate-600">
+              <li>识别真实任务，而不是复制原文。</li>
+              <li>按时间、地点、精力重新编排。</li>
+              <li>发现可以一次出门完成的连消组合。</li>
+            </ul>
+          </div>
+          <div class="mt-4 rounded-2xl bg-yellow-100 p-4 text-sm font-bold leading-relaxed text-slate-700">
+            演示版使用稳定 mock，保证评审现场每次都能跑通。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="agentSection" class="paper torn mb-8 hidden bg-[#dff0ff] p-6 sm:p-8">
+      <span class="tape -top-3 left-12 rotate-[-5deg]"></span>
+      <div class="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+        <div>
+          <p class="mb-2 inline-flex rounded-full bg-white px-4 py-2 text-sm font-black text-blue-900 shadow-[3px_3px_0_rgba(39,49,61,0.14)]">Agent 分析中</p>
+          <h2 class="text-3xl font-black text-slate-800">正在把一团小事剪成今日行动纸片</h2>
+          <p id="agentHint" class="agent-hint mt-2 text-sm font-bold text-slate-500"></p>
+        </div>
+        <div class="agent-dot ml-2"></div>
+      </div>
+      <div id="agentSteps" class="mt-6 grid gap-3 md:grid-cols-5"></div>
+    </section>
+
+    <section id="boardSection" class="hidden fade-in">
+      <div class="mb-5 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+        <div>
+          <p class="inline-block rotate-[-1deg] rounded-full bg-pink-100 px-4 py-2 text-sm font-black text-pink-900 shadow-[3px_3px_0_rgba(39,49,61,0.14)]">任务棋盘</p>
+          <h2 class="mt-3 text-3xl font-black text-slate-800">今天先清这些小纸块</h2>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <button id="tiredBtn" class="btn-cutout rounded-full bg-green-100 px-5 py-3 font-black text-slate-800" type="button">
+            我今天太累了
+          </button>
+          <button id="resetBtn" class="btn-cutout rounded-full bg-white px-5 py-3 font-black text-slate-800" type="button">
+            重新生成
+          </button>
+        </div>
+      </div>
+
+      <div id="rerankNotice" class="paper torn mb-5 hidden bg-[#ddf7e7] p-5 rotate-[-0.3deg]"></div>
+
+      <aside id="comboPanel" class="paper torn relative mb-5 bg-[#ffd6e7] p-5 rotate-[-0.4deg] sm:p-6">
+        <span class="tape -top-3 right-10 rotate-6"></span>
+        <div class="grid gap-3 lg:grid-cols-[0.7fr_1.3fr] lg:items-center">
+          <div>
+            <p class="mb-3 inline-block rounded-full bg-white px-4 py-2 text-sm font-black text-pink-900 shadow-[3px_3px_0_rgba(39,49,61,0.14)]">Agent 发现的连消组合</p>
+            <h3 class="text-2xl font-black text-slate-800">出门连消 x3</h3>
+          </div>
+          <div>
+            <p class="text-lg font-bold leading-relaxed text-slate-700">退快递 → 买牙膏 → 顺手买垃圾袋</p>
+            <p class="mt-2 text-sm font-semibold leading-relaxed text-slate-600">预计 18 分钟，一次出门完成。少跑一趟，脑子少挂三件事。</p>
+          </div>
+        </div>
+      </aside>
+
+      <div id="board" class="grid gap-5 md:grid-cols-2 xl:grid-cols-4"></div>
+
+      <div class="mt-6">
+        <aside id="summaryPanel" class="paper torn relative bg-white p-6 rotate-[0.5deg]">
+          <span class="tape -top-3 left-9 rotate-[-7deg]"></span>
+          <p class="mb-3 inline-block rounded-full bg-yellow-200 px-4 py-2 text-sm font-black text-slate-800 shadow-[3px_3px_0_rgba(39,49,61,0.14)]">今日总结</p>
+          <h3 id="summaryTitle" class="text-2xl font-black text-slate-800">还没开始消除</h3>
+          <p id="summaryText" class="mt-3 text-sm font-semibold leading-relaxed text-slate-600">完成几块后，这里会自动生成今天的清空总结。</p>
+          <div class="mt-5 grid grid-cols-3 gap-3 text-center">
+            <div class="rounded-2xl bg-[#e2f0ff] p-3 shadow-[3px_3px_8px_rgba(39,49,61,0.10)]">
+              <p id="doneMetric" class="text-2xl font-black">0</p>
+              <p class="text-xs font-bold text-slate-500">已完成</p>
+            </div>
+            <div class="rounded-2xl bg-[#dcf7e5] p-3 shadow-[3px_3px_8px_rgba(39,49,61,0.10)]">
+              <p id="comboMetric" class="text-2xl font-black">0</p>
+              <p class="text-xs font-bold text-slate-500">连消</p>
+            </div>
+            <div class="rounded-2xl bg-[#fff0b8] p-3 shadow-[3px_3px_8px_rgba(39,49,61,0.10)]">
+              <p id="delayMetric" class="text-2xl font-black">0</p>
+              <p class="text-xs font-bold text-slate-500">延后</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <template id="stepTemplate">
+    <div class="step-line rounded-[22px] border-2 border-white bg-white/75 p-4 shadow-[4px_4px_12px_rgba(0,0,0,0.09)]">
+      <div class="mb-3 h-9 w-9 rounded-full bg-yellow-200 text-center text-lg font-black leading-9 text-slate-800 shadow-[3px_3px_0_rgba(39,49,61,0.14)]"></div>
+      <p class="text-sm font-black leading-snug text-slate-700"></p>
+      <span class="step-status mt-4 inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-500">等待中</span>
+    </div>
+  </template>
+
+  <script>
+    const sampleInput = "我想买牙膏、退快递、给朋友回消息、整理照片、周末找地方玩、把桌子收一下、晚上记得洗衣服、顺手买垃圾袋。";
+
+    const buckets = [
+      { id: "now", title: "现在做", color: "bg-[#ffe1ec]", badge: "bg-[#ffbdd4]", tilt: "-0.7deg" },
+      { id: "errand", title: "出门顺手做", color: "bg-[#d9ecff]", badge: "bg-[#b9dcff]", tilt: "0.9deg" },
+      { id: "night", title: "晚上做", color: "bg-[#d9f4e2]", badge: "bg-[#b9edca]", tilt: "-0.2deg" },
+      { id: "weekend", title: "周末做", color: "bg-[#fff0b8]", badge: "bg-[#ffe17a]", tilt: "0.5deg" }
+    ];
+
+    const agentSteps = [
+      "正在识别生活小事",
+      "正在判断时间和地点",
+      "正在估算精力成本",
+      "正在生成今日行动队列",
+      "正在寻找可连消组合"
+    ];
+    const agentStepDurations = [520, 820, 650, 940, 870];
+    const apiBase = location.protocol === "file:" ? "http://127.0.0.1:3000" : "";
+    const agentRequestTimeoutMs = 18000;
+
+    const initialTasks = [
+      {
+        id: "reply",
+        title: "回朋友消息",
+        bucket: "now",
+        minutes: 2,
+        energy: "低精力",
+        reason: "耗时短，先清掉能立刻降低挂念感。",
+        reminder: "现在打开聊天框，只回最重要的那一句。",
+        status: "todo"
+      },
+      {
+        id: "desk",
+        title: "收拾桌子",
+        bucket: "now",
+        minutes: 5,
+        energy: "低精力",
+        reason: "不用出门，能快速恢复一点秩序感。",
+        reminder: "只收桌面可见物，不展开大整理。",
+        status: "todo"
+      },
+      {
+        id: "return",
+        title: "退快递",
+        bucket: "errand",
+        minutes: 10,
+        energy: "中精力",
+        reason: "和购买生活用品路线相近，适合一起完成。",
+        reminder: "出门前把快递放在门口，别让它继续占脑子。",
+        status: "todo"
+      },
+      {
+        id: "toothpaste",
+        title: "买牙膏",
+        bucket: "errand",
+        minutes: 5,
+        energy: "低精力",
+        reason: "和退快递同路线，顺手补齐日用品。",
+        reminder: "路过便利店时只买牙膏，不逛货架。",
+        status: "todo"
+      },
+      {
+        id: "trashbag",
+        title: "顺手买垃圾袋",
+        bucket: "errand",
+        minutes: 3,
+        energy: "低精力",
+        reason: "和买牙膏同地点，加入出门连消最划算。",
+        reminder: "结账前看一眼购物清单：牙膏、垃圾袋。",
+        status: "todo"
+      },
+      {
+        id: "laundry",
+        title: "洗衣服",
+        bucket: "night",
+        minutes: 20,
+        energy: "中精力",
+        reason: "需要等洗衣流程，适合晚上回家后启动。",
+        reminder: "先把衣服丢进洗衣机，后面的等待不算工作。",
+        status: "todo"
+      },
+      {
+        id: "photos",
+        title: "整理照片",
+        bucket: "night",
+        minutes: 30,
+        energy: "高精力",
+        reason: "需要持续判断，放在晚上但不强求今天做完。",
+        reminder: "只整理最近 30 张，不打开旧相册大坑。",
+        status: "todo"
+      },
+      {
+        id: "weekend-place",
+        title: "找周末去处",
+        bucket: "weekend",
+        minutes: 15,
+        energy: "中精力",
+        reason: "不影响今天生活流，放到周末计划区。",
+        reminder: "收藏 2 个候选地点就停，不做完整攻略。",
+        status: "todo"
+      }
+    ];
+
+    const state = {
+      tasks: structuredClone(initialTasks),
+      generated: false,
+      completed: 0,
+      combos: [
+        {
+          title: "出门连消 x3",
+          taskIds: ["return", "toothpaste", "trashbag"],
+          minutes: 18,
+          description: "退快递、买牙膏、顺手买垃圾袋可以一次出门完成。"
+        }
+      ],
+      planSummary: "",
+      sourceInfo: "",
+      selectedTaskId: null,
+      reranked: false,
+      comboCelebrated: false,
+      imageObjectUrl: null,
+      inputQueue: Promise.resolve(),
+      pendingInputTexts: new Set(),
+      voiceTyping: false,
+      agentRunId: 0
+    };
+
+    const taskInput = document.querySelector("#taskInput");
+    const sampleBtn = document.querySelector("#sampleBtn");
+    const voiceBtn = document.querySelector("#voiceBtn");
+    const imageUpload = document.querySelector("#imageUpload");
+    const captureStatus = document.querySelector("#captureStatus");
+    const generateBtn = document.querySelector("#generateBtn");
+    const agentSection = document.querySelector("#agentSection");
+    const agentHint = document.querySelector("#agentHint");
+    const agentStepsEl = document.querySelector("#agentSteps");
+    const boardSection = document.querySelector("#boardSection");
+    const board = document.querySelector("#board");
+    const tiredBtn = document.querySelector("#tiredBtn");
+    const resetBtn = document.querySelector("#resetBtn");
+    const rerankNotice = document.querySelector("#rerankNotice");
+
+    sampleBtn.addEventListener("click", () => {
+      appendUniqueInputText(sampleInput);
+      showCaptureStatus(`
+        <div class="flex items-center gap-3">
+          <span class="rounded-full bg-blue-100 px-3 py-1 font-black text-blue-900">示例已加入</span>
+          <span>已保留语音和图片识别内容，没有覆盖倾倒箱。</span>
+        </div>
+      `);
+      taskInput.focus();
+    });
+
+    generateBtn.addEventListener("click", runAgentFlow);
+    voiceBtn.addEventListener("click", handleVoiceInput);
+    imageUpload.addEventListener("change", handleImageUpload);
+    tiredBtn.addEventListener("click", rerankForTired);
+    resetBtn.addEventListener("click", resetDemo);
+
+    function appendInputText(text) {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      state.inputQueue = state.inputQueue
+        .then(() => typeInputText(trimmed))
+        .catch(() => typeInputText(trimmed));
+      return state.inputQueue;
+    }
+
+    function appendUniqueInputText(text) {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      if (taskInput.value.includes(trimmed) || state.pendingInputTexts.has(trimmed)) {
+        taskInput.focus();
+        return;
+      }
+      state.pendingInputTexts.add(trimmed);
+      const queued = appendInputText(trimmed);
+      queued?.finally(() => state.pendingInputTexts.delete(trimmed));
+      return queued;
+    }
+
+    async function typeInputText(text) {
+      const separator = taskInput.value.trim() ? "\n" : "";
+      if (separator) {
+        taskInput.value = `${taskInput.value.trim()}\n`;
+      }
+      taskInput.focus();
+      for (const char of text) {
+        taskInput.value += char;
+        taskInput.selectionStart = taskInput.value.length;
+        taskInput.selectionEnd = taskInput.value.length;
+        taskInput.scrollTop = taskInput.scrollHeight;
+        await wait(18);
+      }
+    }
+
+    function wait(ms) {
+      return new Promise((resolve) => window.setTimeout(resolve, ms));
+    }
+
+    function showCaptureStatus(html) {
+      captureStatus.classList.remove("hidden");
+      captureStatus.innerHTML = html;
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        "\"": "&quot;",
+        "'": "&#39;"
+      })[char]);
+    }
+
+    function handleVoiceInput() {
+      if (state.voiceTyping) return;
+      const mockVoiceText = "语音输入：我还要倒垃圾、检查明天要带的钥匙、睡前把水杯洗掉。";
+      state.voiceTyping = true;
+      voiceBtn.classList.add("listening");
+      voiceBtn.textContent = "正在听...";
+      showCaptureStatus(`
+        <div class="flex items-center gap-3">
+          <span class="rounded-full bg-pink-100 px-3 py-1 font-black text-pink-900">语音输入中</span>
+          <span>正在把你的语音转成小事纸条。</span>
+        </div>
+      `);
+
+      window.setTimeout(() => {
+        appendInputText(mockVoiceText)?.finally(() => {
+          state.voiceTyping = false;
+          voiceBtn.classList.remove("listening");
+          voiceBtn.textContent = "语音输入";
+        });
+        showCaptureStatus(`
+          <div class="flex items-center gap-3">
+            <span class="rounded-full bg-green-100 px-3 py-1 font-black text-green-900">语音已加入</span>
+            <span>已用稳定 mock 语音内容继续演示，不依赖浏览器麦克风权限。</span>
+          </div>
+        `);
+      }, 700);
+    }
+
+    function handleImageUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (state.imageObjectUrl) {
+        URL.revokeObjectURL(state.imageObjectUrl);
+      }
+      state.imageObjectUrl = URL.createObjectURL(file);
+      const mockImageText = "图片识别：门口有快递要处理，冰箱便签写着买牛奶，桌上有照片需要整理。";
+      appendInputText(mockImageText);
+      showCaptureStatus(`
+        <div class="upload-preview">
+          <img src="${state.imageObjectUrl}" alt="上传图片预览" />
+          <div>
+            <p class="mb-2">
+              <span class="rounded-full bg-blue-100 px-3 py-1 font-black text-blue-900">图片已上传</span>
+            </p>
+            <p>${escapeHtml(file.name)} 已加入倾倒箱，演示版 mock 识别出 3 件生活小事。</p>
+          </div>
+        </div>
+      `);
+      imageUpload.value = "";
+    }
+
+    function runAgentFlow() {
+      if (!taskInput.value.trim()) {
+        taskInput.value = sampleInput;
+      }
+
+      const planPromise = requestAgentPlan(taskInput.value);
+      state.tasks = [];
+      state.completed = 0;
+      state.combos = [];
+      state.planSummary = "";
+      state.sourceInfo = "正在请求 Gemini Agent...";
+      state.generated = true;
+      state.reranked = false;
+      state.selectedTaskId = null;
+      state.comboCelebrated = false;
+      state.agentRunId += 1;
+      const runId = state.agentRunId;
+      rerankNotice.classList.add("hidden");
+      boardSection.classList.add("hidden");
+      agentSection.classList.remove("hidden");
+      generateBtn.disabled = true;
+      generateBtn.textContent = "Agent 正在剪纸...";
+      renderAgentSteps();
+      updateProgress();
+      window.setTimeout(() => {
+        agentSection.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 80);
+
+      playAgentSteps(runId, planPromise);
+    }
+
+    async function playAgentSteps(runId, planPromise) {
+      let planSettled = false;
+      let resolvedPlan = null;
+      const trackedPlan = planPromise.then((plan) => {
+        planSettled = true;
+        resolvedPlan = plan;
+        return plan;
+      });
+
+      for (let activeStep = 0; activeStep < agentSteps.length; activeStep += 1) {
+        if (runId !== state.agentRunId) return;
+        setActiveStep(activeStep);
+        await wait(agentStepDurations[activeStep]);
+      }
+      if (runId !== state.agentRunId) return;
+
+      if (!planSettled) {
+        setWaitingForAgentResult();
+      }
+
+      const plan = planSettled ? resolvedPlan : await trackedPlan;
+      if (runId !== state.agentRunId) return;
+
+      setActiveStep(agentSteps.length);
+      agentHint.textContent = "编排完成，正在展开任务棋盘。";
+      await wait(300);
+      if (runId !== state.agentRunId) return;
+      applyAgentPlan(plan);
+      agentSection.classList.add("hidden");
+      boardSection.classList.remove("hidden");
+      generateBtn.disabled = false;
+      generateBtn.textContent = "生成今日任务棋盘";
+      renderBoard();
+      renderComboPanel();
+      updateSummary();
+      boardSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    async function requestAgentPlan(input) {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), agentRequestTimeoutMs);
+      try {
+        const response = await fetch(`${apiBase}/api/plan-tasks`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({ input })
+        });
+        const plan = await response.json();
+        if (!response.ok) throw new Error(plan.error || "Agent 请求失败");
+        return plan;
+      } catch (error) {
+        const reason = error.name === "AbortError"
+          ? "Agent 等待超时，已切换到本地稳定棋盘。"
+          : `本地后端暂不可用：${error.message}`;
+        return {
+          source: "local-fallback",
+          fallbackReason: reason,
+          tasks: structuredClone(initialTasks),
+          combos: [
+            {
+              title: "出门连消 x3",
+              taskIds: ["return", "toothpaste", "trashbag"],
+              minutes: 18,
+              description: "退快递、买牙膏、顺手买垃圾袋可以一次出门完成。"
+            }
+          ],
+          summary: "已使用本地兜底任务，保证演示不断。"
+        };
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    }
+
+    function applyAgentPlan(plan) {
+      state.tasks = Array.isArray(plan.tasks) && plan.tasks.length
+        ? plan.tasks.map((task) => ({ ...task, status: task.status === "delayed" ? "delayed" : "todo" }))
+        : structuredClone(initialTasks);
+      state.combos = Array.isArray(plan.combos) ? plan.combos : [];
+      state.planSummary = plan.summary || "";
+      state.sourceInfo = plan.source === "gemini"
+        ? `Gemini 已完成真实编排：${plan.model || "Gemini"}。`
+        : (plan.fallbackReason || "已使用稳定演示结果。");
+      showCaptureStatus(`
+        <div class="flex items-center gap-3">
+          <span class="rounded-full ${plan.source === "gemini" ? "bg-green-100 text-green-900" : "bg-yellow-200 text-slate-800"} px-3 py-1 font-black">${plan.source === "gemini" ? "Gemini Agent" : "稳定兜底"}</span>
+          <span>${escapeHtml(state.sourceInfo)}</span>
+        </div>
+      `);
+    }
+
+    function renderAgentSteps() {
+      agentStepsEl.innerHTML = "";
+      agentHint.textContent = "";
+      const template = document.querySelector("#stepTemplate");
+      agentSteps.forEach((step, index) => {
+        const node = template.content.cloneNode(true);
+        node.querySelector("div div").textContent = index + 1;
+        node.querySelector("p").textContent = step;
+        agentStepsEl.append(node);
+      });
+    }
+
+    function setActiveStep(index) {
+      const steps = [...agentStepsEl.querySelectorAll(".step-line")];
+      steps.forEach((step, stepIndex) => {
+        step.classList.toggle("active", stepIndex === index);
+        step.classList.toggle("done", stepIndex < index);
+        step.classList.remove("awaiting-result");
+        const status = step.querySelector(".step-status");
+        if (!status) return;
+        if (stepIndex < index) {
+          status.textContent = "已完成";
+        } else if (stepIndex === index) {
+          status.textContent = "思考中...";
+        } else {
+          status.textContent = "等待中";
+        }
+      });
+    }
+
+    function setWaitingForAgentResult() {
+      const steps = [...agentStepsEl.querySelectorAll(".step-line")];
+      const lastIndex = steps.length - 1;
+      steps.forEach((step, stepIndex) => {
+        const status = step.querySelector(".step-status");
+        const label = step.querySelector("p");
+        step.classList.toggle("active", stepIndex === lastIndex);
+        step.classList.toggle("done", stepIndex < lastIndex);
+        step.classList.toggle("awaiting-result", stepIndex === lastIndex);
+        if (stepIndex === lastIndex && label) {
+          label.textContent = "Gemini 还在编排今日棋盘";
+        }
+        if (!status) return;
+        if (stepIndex < lastIndex) {
+          status.textContent = "已完成";
+        } else if (stepIndex === lastIndex) {
+          status.textContent = "等待结果中...";
+        } else {
+          status.textContent = "等待中";
+        }
+      });
+      agentHint.textContent = "正在等 Gemini 返回，完成后自动展开棋盘。";
+    }
+
+    function renderBoard() {
+      board.innerHTML = "";
+      buckets.forEach((bucket, bucketIndex) => {
+        const column = document.createElement("section");
+        column.className = `paper torn min-h-[420px] ${bucket.color} p-4 shadow-[8px_8px_18px_rgba(39,49,61,0.12)] sm:p-5`;
+        column.style.transform = `rotate(${bucket.tilt})`;
+        column.innerHTML = `
+          <div class="mb-4 flex items-center justify-between gap-3">
+            <h3 class="rounded-full ${bucket.badge} px-4 py-2 text-lg font-black text-slate-800 shadow-[3px_3px_0_rgba(39,49,61,0.14)]">${bucket.title}</h3>
+            <span class="soft-card rounded-full px-3 py-1 text-xs font-black text-slate-500 shadow-[2px_2px_8px_rgba(39,49,61,0.10)]">${bucketCount(bucket.id)} 块</span>
+          </div>
+          <div class="space-y-4" data-bucket="${bucket.id}"></div>
+        `;
+
+        const list = column.querySelector("[data-bucket]");
+        const tasks = state.tasks.filter((task) => task.bucket === bucket.id && task.status !== "done");
+        if (tasks.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "rounded-[24px] border-2 border-dashed border-slate-300 bg-white/70 p-5 text-sm font-bold text-slate-500";
+          empty.textContent = "这列清空啦。";
+          list.append(empty);
+        } else {
+          tasks.forEach((task, taskIndex) => list.append(createTaskCard(task, bucketIndex, taskIndex)));
+        }
+        board.append(column);
+      });
+      updateProgress();
+      renderComboPanel();
+      updateSummary();
+    }
+
+    function renderComboPanel() {
+      const comboPanel = document.querySelector("#comboPanel");
+      const combo = state.combos[0];
+      if (!combo) {
+        comboPanel.innerHTML = `
+          <span class="tape -top-3 right-10 rotate-6"></span>
+          <div class="grid gap-3 lg:grid-cols-[0.7fr_1.3fr] lg:items-center">
+            <div>
+              <p class="mb-3 inline-block rounded-full bg-white px-4 py-2 text-sm font-black text-pink-900 shadow-[3px_3px_0_rgba(39,49,61,0.14)]">Agent 发现的连消组合</p>
+              <h3 class="text-2xl font-black text-slate-800">这次没有明显连消</h3>
+            </div>
+            <p class="text-sm font-semibold leading-relaxed text-slate-600">Agent 没发现适合一次完成的组合，可以先按四列逐个清理。</p>
+          </div>
+        `;
+        return;
+      }
+      const titles = combo.taskIds
+        .map((id) => state.tasks.find((task) => task.id === id)?.title)
+        .filter(Boolean);
+      comboPanel.innerHTML = `
+        <span class="tape -top-3 right-10 rotate-6"></span>
+        <div class="grid gap-3 lg:grid-cols-[0.7fr_1.3fr] lg:items-center">
+          <div>
+            <p class="mb-3 inline-block rounded-full bg-white px-4 py-2 text-sm font-black text-pink-900 shadow-[3px_3px_0_rgba(39,49,61,0.14)]">Agent 发现的连消组合</p>
+            <h3 class="text-2xl font-black text-slate-800">${escapeHtml(combo.title || "连消组合")}</h3>
+          </div>
+          <div>
+            <p class="text-lg font-bold leading-relaxed text-slate-700">${escapeHtml(titles.join(" → ") || combo.description || "顺手一起完成")}</p>
+            <p class="mt-2 text-sm font-semibold leading-relaxed text-slate-600">预计 ${combo.minutes || 20} 分钟。${escapeHtml(combo.description || "这些任务可以顺手一起完成。")}</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function createTaskCard(task, bucketIndex, taskIndex) {
+      const card = document.createElement("article");
+      const selected = state.selectedTaskId === task.id;
+      const tilt = ((bucketIndex + taskIndex) % 2 === 0 ? -0.8 : 0.9) + "deg";
+      card.className = `task-card rounded-[24px] border border-slate-200 bg-white p-4 shadow-[5px_6px_16px_rgba(39,49,61,0.16)] ${task.status === "delayed" ? "delayed" : ""}`;
+      card.style.setProperty("--tilt", tilt);
+      card.tabIndex = 0;
+      card.dataset.taskId = task.id;
+      card.innerHTML = `
+        <button class="w-full text-left" type="button" aria-expanded="${selected}">
+          <div class="flex items-start justify-between gap-3">
+            <h4 class="text-lg font-black leading-snug text-slate-800">${escapeHtml(task.title)}</h4>
+            ${task.status === "delayed" ? '<span class="shrink-0 rounded-full bg-amber-100 px-2 py-1 text-xs font-black text-amber-800">已延后</span>' : ""}
+          </div>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-black text-blue-900">${task.minutes} 分钟</span>
+            <span class="rounded-full bg-green-50 px-3 py-1 text-xs font-black text-green-900">${escapeHtml(task.energy)}</span>
+          </div>
+          <p class="mt-3 text-sm font-semibold leading-relaxed text-slate-600">${escapeHtml(task.reason)}</p>
+        </button>
+        <div class="${selected ? "" : "hidden"} mt-4 rounded-[20px] bg-slate-50 p-4 text-sm leading-relaxed text-slate-700">
+          <p class="font-bold">提醒文案：${escapeHtml(task.reminder)}</p>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <button class="complete-btn btn-cutout rounded-full bg-pink-200 px-4 py-2 text-sm font-black text-slate-900" type="button">完成</button>
+            <button class="delay-btn btn-cutout rounded-full bg-white px-4 py-2 text-sm font-black text-slate-800" type="button">延后</button>
+          </div>
+        </div>
+      `;
+
+      card.querySelector("button").addEventListener("click", () => {
+        state.selectedTaskId = state.selectedTaskId === task.id ? null : task.id;
+        renderBoard();
+      });
+      card.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          state.selectedTaskId = state.selectedTaskId === task.id ? null : task.id;
+          renderBoard();
+        }
+      });
+      card.querySelector(".complete-btn")?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        completeTask(task.id);
+      });
+      card.querySelector(".delay-btn")?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        delayTask(task.id);
+      });
+      return card;
+    }
+
+    function completeTask(taskId) {
+      const task = state.tasks.find((item) => item.id === taskId);
+      if (!task || task.status === "done") return;
+      const card = document.querySelector(`[data-task-id="${taskId}"]`);
+      const comboWasDone = isComboDone();
+      if (card) {
+        playClearEffect(card, task);
+        card.classList.add("removing");
+        board.classList.remove("board-jolt");
+        void board.offsetWidth;
+        board.classList.add("board-jolt");
+      }
+      window.setTimeout(() => {
+        if (!task || task.status === "done") return;
+        task.status = "done";
+        state.completed += 1;
+        state.selectedTaskId = null;
+        const comboJustDone = !comboWasDone && isComboDone() && !state.comboCelebrated;
+        document.querySelector("#feedbackText").textContent = comboJustDone ? "出门连消 x3！三件小事一次清掉。" : "清掉 1 件小事，脑子轻一点了。";
+        document.querySelector("#noiseText").textContent = state.completed >= 6 ? "很轻了" : "下降中";
+        flashProgress();
+        renderBoard();
+        if (comboJustDone) {
+          state.comboCelebrated = true;
+          showComboToast();
+        }
+      }, 430);
+    }
+
+    function playClearEffect(card, task) {
+      const rect = card.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      const colors = ["#f9a8d4", "#bfdbfe", "#bbf7d0", "#fde68a", "#ffffff", "#fecdd3"];
+      const fragmentCount = 24;
+
+      const ring = document.createElement("span");
+      ring.className = "clear-ring";
+      ring.style.setProperty("--x", `${centerX}px`);
+      ring.style.setProperty("--y", `${centerY}px`);
+      document.body.append(ring);
+      window.setTimeout(() => ring.remove(), 560);
+
+      for (let index = 0; index < fragmentCount; index += 1) {
+        const fragment = document.createElement("span");
+        const angle = (Math.PI * 2 * index) / fragmentCount;
+        const distance = 78 + (index % 6) * 18;
+        const dx = Math.cos(angle) * distance;
+        const dy = Math.sin(angle) * distance - 26;
+        fragment.className = "clear-fragment";
+        fragment.style.setProperty("--x", `${centerX}px`);
+        fragment.style.setProperty("--y", `${centerY}px`);
+        fragment.style.setProperty("--dx", `${dx}px`);
+        fragment.style.setProperty("--dy", `${dy}px`);
+        fragment.style.setProperty("--spin", `${index % 2 ? 210 : -230}deg`);
+        fragment.style.setProperty("--size", `${10 + (index % 4) * 4}px`);
+        fragment.style.setProperty("--color", colors[index % colors.length]);
+        document.body.append(fragment);
+        window.setTimeout(() => fragment.remove(), 760);
+      }
+
+      const score = document.createElement("span");
+      score.className = "score-pop";
+      score.textContent = task.bucket === "errand" ? "+1 连消能量" : "+1 清爽";
+      score.style.setProperty("--x", `${centerX}px`);
+      score.style.setProperty("--y", `${rect.top + 10}px`);
+      document.body.append(score);
+      window.setTimeout(() => score.remove(), 860);
+    }
+
+    function flashProgress() {
+      const progressCard = document.querySelector("#heroProgress")?.parentElement?.parentElement;
+      if (!progressCard) return;
+      progressCard.classList.remove("progress-pop");
+      void progressCard.offsetWidth;
+      progressCard.classList.add("progress-pop");
+    }
+
+    function isComboDone() {
+      const combo = state.combos[0];
+      if (!combo?.taskIds?.length) return false;
+      return combo.taskIds.every((id) => {
+        const item = state.tasks.find((task) => task.id === id);
+        return item?.status === "done";
+      });
+    }
+
+    function showComboToast() {
+      const toast = document.createElement("div");
+      toast.className = "combo-toast";
+      const combo = state.combos[0];
+      toast.textContent = combo ? `${combo.title}：${combo.description}` : "连消完成：一组小事一次清空";
+      document.body.append(toast);
+      window.setTimeout(() => toast.remove(), 1850);
+    }
+
+    function delayTask(taskId) {
+      const task = state.tasks.find((item) => item.id === taskId);
+      if (!task || task.status === "done") return;
+      task.status = "delayed";
+      state.selectedTaskId = null;
+      document.querySelector("#feedbackText").textContent = "先放下也算整理，任务已延后。";
+      renderBoard();
+    }
+
+    function rerankForTired() {
+      if (!state.generated) {
+        runAgentFlow();
+        return;
+      }
+      state.reranked = true;
+      state.selectedTaskId = null;
+      state.tasks.forEach((task) => {
+        if (task.status === "done") return;
+        if (task.energy !== "低精力") {
+          task.status = "delayed";
+          task.bucket = task.energy === "高精力" ? "night" : task.bucket;
+        }
+      });
+      const keptTasks = state.tasks
+        .filter((task) => task.status !== "done" && task.status !== "delayed")
+        .map((task) => task.title);
+      const delayedTasks = state.tasks
+        .filter((task) => task.status === "delayed")
+        .map((task) => task.title);
+      const keptText = formatTaskList(keptTasks) || "暂无低精力任务";
+      const delayedText = delayedTasks.length
+        ? `${formatTaskList(delayedTasks)}已进入延后状态，今晚不再压迫你。`
+        : "没有需要延后的重任务，今天这组小事都比较轻。";
+      rerankNotice.classList.remove("hidden");
+      rerankNotice.innerHTML = `
+        <h3 class="text-xl font-black text-slate-800">已按“今天太累了”重新编排</h3>
+        <p class="mt-2 text-sm font-bold leading-relaxed text-slate-600">
+          Agent 为你保留低精力任务：${escapeHtml(keptText)}。${escapeHtml(delayedText)}
+        </p>
+      `;
+      document.querySelector("#feedbackText").textContent = "已切换成低精力模式。";
+      renderBoard();
+    }
+
+    function formatTaskList(titles) {
+      const cleanTitles = titles.map((title) => String(title || "").trim()).filter(Boolean);
+      if (!cleanTitles.length) return "";
+      if (cleanTitles.length <= 4) return cleanTitles.join("、");
+      return `${cleanTitles.slice(0, 4).join("、")}等 ${cleanTitles.length} 件`;
+    }
+
+    function resetDemo() {
+      state.tasks = structuredClone(initialTasks);
+      state.combos = [
+        {
+          title: "出门连消 x3",
+          taskIds: ["return", "toothpaste", "trashbag"],
+          minutes: 18,
+          description: "退快递、买牙膏、顺手买垃圾袋可以一次出门完成。"
+        }
+      ];
+      state.planSummary = "";
+      state.sourceInfo = "";
+      state.completed = 0;
+      state.selectedTaskId = null;
+      state.reranked = false;
+      state.comboCelebrated = false;
+      rerankNotice.classList.add("hidden");
+      taskInput.value = sampleInput;
+      document.querySelector("#feedbackText").textContent = "已重置，准备重新消消乐。";
+      document.querySelector("#noiseText").textContent = "待清理";
+      renderBoard();
+      boardSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function bucketCount(bucketId) {
+      return state.tasks.filter((task) => task.bucket === bucketId && task.status !== "done").length;
+    }
+
+    function updateProgress() {
+      const total = state.tasks.length || initialTasks.length;
+      const done = state.tasks.filter((task) => task.status === "done").length;
+      const percent = Math.round((done / total) * 100);
+      document.querySelector("#heroProgress").style.width = percent + "%";
+      document.querySelector("#progressLabel").textContent = `${done} / ${total}`;
+    }
+
+    function updateSummary() {
+      const done = state.tasks.filter((task) => task.status === "done").length;
+      const delayed = state.tasks.filter((task) => task.status === "delayed").length;
+      const comboDone = isComboDone();
+      document.querySelector("#doneMetric").textContent = done;
+      document.querySelector("#delayMetric").textContent = delayed;
+      document.querySelector("#comboMetric").textContent = comboDone ? 1 : 0;
+
+      const summaryTitle = document.querySelector("#summaryTitle");
+      const summaryText = document.querySelector("#summaryText");
+      const total = state.tasks.length || initialTasks.length;
+      if (done >= Math.ceil(total * 0.75) || done + delayed >= total) {
+        summaryTitle.textContent = "今天的脑内小纸条已经变轻";
+        summaryText.textContent = `你完成了 ${done} 件小事，${comboDone ? "触发了 1 次出门连消，" : ""}${delayed} 件被温和延后。今天不用把所有事做完，但已经把混乱变成了队列。`;
+      } else if (state.reranked) {
+        summaryTitle.textContent = "低精力模式已生效";
+        summaryText.textContent = `今天先保留低精力任务，${delayed} 件需要更多能量的小事已经延后。`;
+      } else if (done > 0) {
+        summaryTitle.textContent = "已经开始清空";
+        summaryText.textContent = `你刚刚消除了 ${done} 件小事。继续点掉小纸块，棋盘会越来越轻。`;
+      } else {
+        summaryTitle.textContent = "还没开始消除";
+        summaryText.textContent = "完成几块后，这里会自动生成今天的清空总结。";
+      }
+      updateProgress();
+    }
+  </script>
+</body>
+</html>
